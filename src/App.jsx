@@ -42,12 +42,23 @@ function App() {
   const isAdminRoute = location.pathname.startsWith("/admin");
 
   useEffect(() => {
-    if (typeof window.gtag !== "function") return;
-    window.gtag("event", "page_view", {
+    const pagePath = `${location.pathname}${location.search}`;
+
+    window.dataLayer = window.dataLayer || [];
+    window.dataLayer.push({
+      event: "page_view",
       page_title: document.title,
       page_location: window.location.href,
-      page_path: `${location.pathname}${location.search}`,
+      page_path: pagePath,
     });
+
+    if (typeof window.gtag === "function") {
+      window.gtag("event", "page_view", {
+        page_title: document.title,
+        page_location: window.location.href,
+        page_path: pagePath,
+      });
+    }
   }, [location.pathname, location.search]);
 
   useEffect(() => {
