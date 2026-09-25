@@ -322,6 +322,7 @@ export const createAdminNews = async (req, res) => {
       author = "",
       seoTitle = "",
       metaDescription = "",
+      status,
       publishStatus = "draft",
       aiStatus = "pending",
       featured = false,
@@ -339,6 +340,12 @@ export const createAdminNews = async (req, res) => {
 
     const finalUrl = String(url || `https://inkl.news/${String(title).trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]+/g, "") || Date.now()}`).trim();
     const normalizedSlug = String(title).trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]+/g, "") || `news-${Date.now()}`;
+    const resolvedPublishStatus = ["draft", "published", "rejected"].includes(status || publishStatus)
+      ? (status || publishStatus)
+      : "draft";
+    const resolvedAiStatus = ["pending", "processing", "completed", "failed"].includes(aiStatus)
+      ? aiStatus
+      : "pending";
 
     const existingSlugCount = await News.countDocuments({ slug: { $regex: `^${normalizedSlug}`, $options: "i" } });
 
@@ -353,10 +360,10 @@ export const createAdminNews = async (req, res) => {
       author: String(author || "").trim(),
       seoTitle: String(seoTitle || "").trim(),
       metaDescription: String(metaDescription || "").trim(),
-      publishStatus: ["draft", "published", "rejected"].includes(publishStatus) ? publishStatus : "draft",
-      aiStatus: ["pending", "processing", "completed", "failed"].includes(aiStatus) ? aiStatus : "pending",
+      publishStatus: resolvedPublishStatus,
+      aiStatus: resolvedPublishStatus === "published" && resolvedAiStatus === "pending" ? "completed" : resolvedAiStatus,
       featured: Boolean(featured),
-      publishedAt: publishedAt ? new Date(publishedAt) : null,
+      publishedAt: publishedAt ? new Date(publishedAt) : resolvedPublishStatus === "published" ? new Date() : null,
       aiSummary: String(aiSummary || "").trim(),
       keyPoints: Array.isArray(keyPoints) ? keyPoints.map(String).map((point) => point.trim()).filter(Boolean) : [],
       keyFacts: Array.isArray(keyFacts) ? keyFacts.map(String).map((fact) => fact.trim()).filter(Boolean) : [],
@@ -468,6 +475,7 @@ export const updateAdminNews = async (req, res) => {
       author,
       seoTitle,
       metaDescription,
+      status,
       publishStatus,
       aiStatus,
       featured,
@@ -483,7 +491,10 @@ export const updateAdminNews = async (req, res) => {
       return res.status(400).json({ success: false, message: "Title is required." });
     }
 
-    const validStatus = ["draft", "published", "rejected"].includes(publishStatus) ? publishStatus : item.publishStatus || "draft";
+    const requestedStatus = status || publishStatus;
+    const validStatus = ["draft", "published", "rejected"].includes(requestedStatus)
+      ? requestedStatus
+      : item.publishStatus || "draft";
     const validAiStatus = ["pending", "processing", "completed", "failed"].includes(aiStatus) ? aiStatus : item.aiStatus || "pending";
 
     item.title = String(title).trim();
@@ -505,7 +516,7 @@ export const updateAdminNews = async (req, res) => {
       item.whyItMatters = context;
     }
     item.publishStatus = validStatus;
-    item.aiStatus = validAiStatus;
+    item.aiStatus = validStatus === "published" && validAiStatus === "pending" ? "completed" : validAiStatus;
     item.featured = Boolean(featured);
 
     if (publishedAt) {
