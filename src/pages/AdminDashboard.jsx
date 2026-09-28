@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { logoutAdmin } from "../services/authService";
-import API from "../services/api";
+import API, { getApiErrorMessage } from "../services/api";
 
 const sidebarItems = [
   { label: "Dashboard", path: "/admin" },
@@ -131,7 +131,7 @@ function DashboardCards() {
   useEffect(() => {
     API.get("/news/analytics")
       .then((response) => setAnalytics(response.data))
-      .catch(() => setError("Dashboard metrics could not be loaded."));
+      .catch((requestError) => setError(getApiErrorMessage(requestError, "dashboard metrics")));
   }, []);
 
   const stats = [

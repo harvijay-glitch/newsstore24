@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import API from "../services/api";
+import API, { getApiErrorMessage } from "../services/api";
 import { AdminLayout } from "./AdminDashboard";
 
 const categoryOptions = ["General", "World", "Business", "Technology", "Sports", "Crypto", "Stock"];
@@ -68,7 +68,7 @@ export function AdminNewsListPage() {
       setTotal(response.data.total || 0);
     } catch (requestError) {
       console.error("Failed to load admin news:", requestError);
-      setError("Could not load news from the database.");
+      setError(getApiErrorMessage(requestError, "news"));
       setNews([]);
     } finally {
       setLoading(false);

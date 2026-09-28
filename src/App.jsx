@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Navigate, Routes, Route, useLocation } from "react-router-dom";
+import { Navigate, Routes, Route, useLocation, useNavigate } from "react-router-dom";
 
 import Navbar from "./components/Navbar";
 import BreakingNews from "./components/BreakingNews";
@@ -34,12 +34,25 @@ const AdvancedAIPage = lazy(() => import("./pages/AdminAdvanced").then((module) 
 
 function App() {
   const location = useLocation();
+  const navigate = useNavigate();
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem("inkl-dark") === "true");
   const [language, setLanguage] = useState(() => localStorage.getItem("newsstore24-language") || "en");
   const [newsUpdatedAt, setNewsUpdatedAt] = useState(null);
   const toggleDarkMode = () => setDarkMode((current) => { localStorage.setItem("inkl-dark", String(!current)); return !current; });
   const changeLanguage = (nextLanguage) => { localStorage.setItem("newsstore24-language", nextLanguage); setLanguage(nextLanguage); };
   const isAdminRoute = location.pathname.startsWith("/admin");
+
+  useEffect(() => {
+    const handleAdminSessionExpired = () => {
+      navigate("/admin/login", {
+        replace: true,
+        state: { from: location.pathname },
+      });
+    };
+
+    window.addEventListener("admin-session-expired", handleAdminSessionExpired);
+    return () => window.removeEventListener("admin-session-expired", handleAdminSessionExpired);
+  }, [location.pathname, navigate]);
 
   useEffect(() => {
     const pagePath = `${location.pathname}${location.search}`;
