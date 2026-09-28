@@ -9,13 +9,25 @@ import { optimizeImage } from "../utils/optimizeImage";
 const safeArticleHtml = (html = "") => {
   if (typeof window === "undefined") return "";
 
+  const isSafeTextColor = (color) => (
+    /^#[\da-f]{3,8}$/i.test(color)
+    || /^rgba?\(\s*[\d.%\s,]+\)$/i.test(color)
+    || /^hsla?\(\s*[\d.%\s,deg]+\)$/i.test(color)
+  );
+
   const documentFragment = new DOMParser().parseFromString(String(html), "text/html");
   documentFragment.querySelectorAll("script, style, iframe, object, embed, form, input, button").forEach((element) => element.remove());
 
   documentFragment.querySelectorAll("*").forEach((element) => {
     [...element.attributes].forEach((attribute) => {
       const name = attribute.name.toLowerCase();
-      if (name.startsWith("on") || name === "style" || name === "srcdoc") element.removeAttribute(attribute.name);
+      if (name.startsWith("on") || name === "srcdoc") {
+        element.removeAttribute(attribute.name);
+      } else if (name === "style") {
+        const color = element.style.color.trim();
+        element.removeAttribute(attribute.name);
+        if (isSafeTextColor(color)) element.style.color = color;
+      }
     });
   });
 

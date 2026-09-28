@@ -15,15 +15,40 @@ function formatDate(dateString) {
 
 function RichTextEditor({ value, onChange }) {
   const editorRef = useRef(null);
+  const savedSelectionRef = useRef(null);
 
   useEffect(() => {
     if (editorRef.current && editorRef.current.innerHTML !== value) editorRef.current.innerHTML = value || "";
   }, [value]);
 
+  const saveSelection = () => {
+    const editor = editorRef.current;
+    const selection = window.getSelection();
+    if (!editor || !selection?.rangeCount || !editor.contains(selection.anchorNode)) return;
+    savedSelectionRef.current = selection.getRangeAt(0).cloneRange();
+  };
+
   const format = (command, commandValue) => {
     editorRef.current?.focus();
     document.execCommand(command, false, commandValue);
     onChange(editorRef.current?.innerHTML || "");
+  };
+
+  const applyTextColor = (color) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+
+    editor.focus();
+    const selection = window.getSelection();
+    const savedRange = savedSelectionRef.current;
+    if (selection && savedRange && editor.contains(savedRange.commonAncestorContainer)) {
+      selection.removeAllRanges();
+      selection.addRange(savedRange);
+    }
+
+    document.execCommand("styleWithCSS", false, "true");
+    format("foreColor", color);
+    saveSelection();
   };
 
   return (
@@ -33,6 +58,17 @@ function RichTextEditor({ value, onChange }) {
         <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => format("italic")} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm italic text-slate-700 hover:bg-slate-100">I</button>
         <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => format("insertUnorderedList")} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100">List</button>
         <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => format("formatBlock", "h2")} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-100">Heading</button>
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100">
+          Text color
+          <input
+            type="color"
+            aria-label="Text color"
+            defaultValue="#dc2626"
+            onMouseDown={saveSelection}
+            onChange={(event) => applyTextColor(event.target.value)}
+            className="h-6 w-7 cursor-pointer rounded border-0 bg-transparent p-0"
+          />
+        </label>
         <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => {
           const enteredUrl = window.prompt("Paste link URL (select the text first)")?.trim();
           if (!enteredUrl) return;
@@ -40,7 +76,8 @@ function RichTextEditor({ value, onChange }) {
           format("createLink", url);
         }} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100">Link</button>
       </div>
-      <div ref={editorRef} contentEditable role="textbox" aria-label="Post content" onInput={(event) => onChange(event.currentTarget.innerHTML)} className="min-h-72 p-4 text-slate-900 outline-none" />
+      <p className="border-b border-slate-200 px-4 py-2 text-xs text-slate-500">Select text or a heading, then choose a text color. Links appear blue and underlined.</p>
+      <div ref={editorRef} contentEditable role="textbox" aria-label="Post content" onBlur={saveSelection} onInput={(event) => { saveSelection(); onChange(event.currentTarget.innerHTML); }} className="min-h-72 p-4 text-slate-900 outline-none [&_a]:text-blue-700 [&_a]:underline [&_a]:decoration-blue-300" />
     </div>
   );
 }
