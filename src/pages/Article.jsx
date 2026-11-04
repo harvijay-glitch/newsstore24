@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import SEO from "../components/SEO";
 import { getNewsArticle, getRelatedNews } from "../services/newsService";
 import { translateTexts } from "../services/translationService";
+import API from "../services/api";
 import { formatArticleDate } from "../utils/articleDate";
 import { optimizeImage } from "../utils/optimizeImage";
 
@@ -112,8 +113,8 @@ function Article({ language = "en" }) {
 
   const toggleSave = async () => {
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL || "https://newsstore24-1.onrender.com/api"}/news/bookmark/${article._id}`, { method: "PATCH" });
-      if (response.ok) setBookmarked((current) => { const next = !current; localStorage.setItem(`newsstore24-bookmarked-${id}`, String(next)); return next; });
+      await API.patch(`/news/bookmark/${article._id}`);
+      setBookmarked((current) => { const next = !current; localStorage.setItem(`newsstore24-bookmarked-${id}`, String(next)); return next; });
     } catch { setBookmarked((current) => !current); }
   };
 
@@ -141,10 +142,12 @@ function Article({ language = "en" }) {
 
     let active = true;
     const translateArticle = async () => {
+      const keyPoints = article.keyPoints || [];
+      const keyFacts = article.keyFacts || [];
       const fields = [
         article.originalTitle || article.title || "",
         article.originalDescription || article.description || "",
-        article.aiSummary || article.description || "",
+        article.aiSummary || "",
         article.whyThisMatters || article.whyItMatters || "",
         ...keyPoints,
         ...keyFacts,
@@ -176,32 +179,14 @@ function Article({ language = "en" }) {
   const title = article.seoTitle || article.title;
   const visibleTitle = article.originalTitle || article.title || title;
   const sourceExcerpt = article.originalDescription || "";
-  const author = "NewsStore24 Editorial Desk";
-  const articleDetail = article.description || "Details are not available for this article yet.";
-  const minimumLines = [articleDetail, "Additional details should be checked against the original source.", "The story may receive further updates.", "The report provides available context for readers.", "Important claims should be verified with the source.", "The publisher may add follow-up information.", "The article reflects the details currently available.", "Readers should check names, dates, and figures.", "Further reporting may clarify unresolved details.", "The original source remains the primary reference."];
-  const keyPoints = [...(article.keyPoints || []), ...minimumLines].filter((item, index, items) => items.indexOf(item) === index).slice(0, 10);
-  const keyFacts = [...(article.keyFacts || []), ...minimumLines].filter((item, index, items) => items.indexOf(item) === index).slice(0, 10);
+  const author = article.authorName || article.author;
   const displayTitle = translatedContent?.title || visibleTitle;
   const displayExcerpt = translatedContent?.description || sourceExcerpt;
-  const summaryText = translatedContent?.summary || article.aiSummary || article.description || "Article summary is not available yet.";
-  const summaryLines = String(summaryText).split(/(?<=[.!?])\s+/).filter(Boolean);
-  const displaySummary = [...summaryLines, ...(translatedContent ? [] : ["Additional article context should be verified from the original source.", "The original report should be checked for later updates.", "Important details should be confirmed with the publisher.", "Readers should review the complete source article.", "Further reporting may add useful context.", "The available summary reflects the current article details.", "Source attribution should be considered when reading this summary.", "Any developing information may change as updates arrive.", "The original source remains the primary reference."])]
-    .filter((item, index, items) => items.indexOf(item) === index)
-    .slice(0, 10)
-    .join("\n");
-  const displayKeyPoints = translatedContent?.keyPoints?.length ? translatedContent.keyPoints : keyPoints;
-  const displayKeyFacts = translatedContent?.keyFacts?.length ? translatedContent.keyFacts : keyFacts;
-  const whyText = translatedContent?.whyItMatters || article.whyThisMatters || article.whyItMatters || "Review the original source for the latest context and updates.";
-  const whyLines = String(whyText).split(/(?<=[.!?])\s+/).filter(Boolean);
-  const displayWhyItMatters = [...whyLines, ...(translatedContent ? [] : ["The story may develop as more information becomes available.", "Its wider impact depends on verified details and responses.", "Check the original source for follow-up reporting.", "The report provides available context for readers.", "Important claims should be verified with the source.", "The publisher may add follow-up information.", "The article reflects the details currently available.", "Readers should check names, dates, and figures.", "The original source remains the primary reference."])]
-    .filter((item, index, items) => items.indexOf(item) === index)
-    .slice(0, 10)
-    .join("\n");
-  const displayTags = (article.keywords || []).filter(Boolean).length
-    ? (article.keywords || []).filter(Boolean)
-    : [...new Set(`${article.title || ""} ${article.description || ""}`.toLowerCase().match(/[a-z][a-z-]{3,}/g) || [])]
-      .filter((tag) => !["about", "after", "before", "could", "their", "there", "which", "with", "from", "this", "that", "have", "news"].includes(tag))
-      .slice(0, 8);
+  const displaySummary = translatedContent?.summary || article.aiSummary || "";
+  const displayKeyPoints = (translatedContent?.keyPoints || article.keyPoints || []).filter(Boolean);
+  const displayKeyFacts = (translatedContent?.keyFacts || article.keyFacts || []).filter(Boolean);
+  const displayWhyItMatters = translatedContent?.whyItMatters || article.whyThisMatters || article.whyItMatters || "";
+  const displayTags = (article.keywords || []).filter(Boolean);
   const articleImage = article.generatedImageUrl || article.image;
   const articleContent = safeArticleHtml(article.content);
   const isManualPost = article.source === "Admin CMS";
@@ -215,10 +200,10 @@ function Article({ language = "en" }) {
           <Link to={`/${String(article.category || "general").toLowerCase()}`} className="text-blue-700 hover:underline">{article.category || "News"}</Link><span className="mx-2">/</span>
           <span className="text-slate-500">Article</span>
         </nav>
-        <p className="mt-6 text-sm font-bold uppercase tracking-[0.16em] text-red-600">{article.category || "News"} · Reported by {article.source || "Original source"}</p>
+        <p className="mt-6 text-sm font-bold uppercase tracking-[0.16em] text-red-600">{article.category || "News"}{article.source && ` · Reported by ${article.source}`}</p>
         <h1 className="mt-3 text-3xl font-black leading-tight text-slate-950 sm:text-4xl md:text-5xl">{displayTitle}</h1>
         {displayExcerpt && <p className="mt-4 max-w-3xl text-lg leading-8 text-slate-700">{displayExcerpt}</p>}
-        {articleImage && <a href={articleImage} target="_blank" rel="noopener noreferrer" className="mt-7 block" title="Open image"><img src={optimizeImage(articleImage, { width: 900 })} alt={displayTitle} width="900" height="506" fetchPriority="high" decoding="async" className="aspect-video w-full rounded-2xl object-cover shadow-sm transition hover:opacity-90" /></a>}
+        {articleImage && <a href={articleImage} target="_blank" rel="noopener noreferrer" className="mt-7 block" title="Open image"><img src={optimizeImage(articleImage, { width: 900 })} alt={article.generatedImageAlt || displayTitle} width="900" height="506" fetchPriority="high" decoding="async" className="aspect-video w-full rounded-2xl object-cover shadow-sm transition hover:opacity-90" /></a>}
 
         <div className="mt-4 flex flex-wrap items-center gap-2 border-y border-slate-200 py-3">
           <a href="https://www.google.com/preferences/source?q=https://www.newsstore24.com/" target="_blank" rel="noopener noreferrer" className="inline-flex h-12 items-center gap-1 rounded-lg border border-red-500 px-4 text-sm font-bold text-slate-900 hover:bg-red-50">Prefer us on <span className="bg-gradient-to-r from-blue-600 via-red-500 to-yellow-500 bg-clip-text text-xl font-black text-transparent">G</span></a>
@@ -231,13 +216,13 @@ function Article({ language = "en" }) {
         </div>
 
         <div className="mt-6 grid gap-2 border-y border-slate-200 py-4 text-sm text-slate-600 sm:grid-cols-2 sm:gap-x-8">
-          <p><span className="font-bold text-slate-900">By </span><Link to={`/author/${encodeURIComponent(author)}`} className="text-blue-600 hover:underline">{author}</Link></p>
+          {author && <p><span className="font-bold text-slate-900">By </span><Link to={`/author/${encodeURIComponent(author)}`} className="text-blue-600 hover:underline">{author}</Link></p>}
           <p className="mt-1"><span className="font-bold text-slate-900">Reading time: </span>{article.readingTime || 1} min read</p>
           <p className="mt-1"><span className="font-bold text-slate-900">Published: </span>{formatArticleDate(article.publishedAt)}</p>
           <p className="mt-1"><span className="font-bold text-slate-900">Updated: </span>{formatArticleDate(article.updatedAt || article.publishedAt)}</p>
         </div>
 
-        {!isManualPost && <section className="mt-8 border-l-4 border-red-600 pl-5">
+        {!isManualPost && displaySummary && <section className="mt-8 border-l-4 border-red-600 pl-5">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-red-600">AI-assisted newsroom brief</p>
           <h2 className="text-2xl font-black">AI Summary</h2>
           <p className="mt-3 whitespace-pre-line text-base leading-8 text-slate-700 sm:text-lg">{displaySummary}</p>
@@ -249,25 +234,25 @@ function Article({ language = "en" }) {
           </section>
         )}
 
-        {!isManualPost && <section className="mt-8 rounded-2xl bg-slate-50 p-6">
+        {!isManualPost && displayKeyPoints.length > 0 && <section className="mt-8 rounded-2xl bg-slate-50 p-6">
           <h2 className="text-2xl font-black">Key Points</h2>
           <ul className="mt-4 list-disc space-y-2 pl-5 text-slate-700">{displayKeyPoints.map((point) => <li key={point}>{point}</li>)}</ul>
         </section>}
 
-        {!isManualPost && <section className="mt-8 rounded-2xl border border-sky-200 bg-sky-50 p-6">
+        {!isManualPost && displayKeyFacts.length > 0 && <section className="mt-8 rounded-2xl border border-sky-200 bg-sky-50 p-6">
           <h2 className="text-2xl font-black text-sky-950">Key Facts</h2>
           <ul className="mt-4 list-disc space-y-2 pl-5 text-sky-950">{displayKeyFacts.map((fact) => <li key={fact}>{fact}</li>)}</ul>
         </section>}
 
-        {!isManualPost && <section className="mt-8 rounded-2xl border border-violet-200 bg-violet-50 p-6">
+        {!isManualPost && displayWhyItMatters && <section className="mt-8 rounded-2xl border border-violet-200 bg-violet-50 p-6">
           <h2 className="text-2xl font-black text-violet-950">Why This Matters</h2>
           <p className="mt-3 whitespace-pre-line leading-7 text-violet-950">{displayWhyItMatters}</p>
         </section>}
         {!isManualPost && displayTags.length > 0 && <div className="mt-4 flex flex-wrap gap-2" aria-label="Related news tags">{displayTags.map((tag) => <Link key={tag} to={`/search?q=${encodeURIComponent(tag)}`} className="rounded-full bg-white px-3 py-1 text-xs font-black text-black ring-1 ring-violet-200 transition hover:bg-violet-100">{tag}</Link>)}</div>}
 
-        {!isManualPost && <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        {!isManualPost && (article.source || article.url) && <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <h2 className="text-xl font-black">Original Source</h2>
-          <p className="mt-2 text-slate-700">Reported by {article.source || "the original publisher"}. The AI Summary and analysis above are original AI-assisted editorial content, not a copy of the source report.</p>
+          {article.source && <p className="mt-2 text-slate-700">Reported by {article.source}.</p>}
           {article.url && <a href={article.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block rounded-lg bg-blue-600 px-5 py-3 font-bold text-white hover:bg-blue-700">Read original article <span aria-hidden="true">↗</span></a>}
         </section>}
         <section id="article-comments" className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">

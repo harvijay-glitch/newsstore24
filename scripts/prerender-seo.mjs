@@ -1,14 +1,99 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { getTargetSiteArticlePaths, validateBuildEnvironment } from "./build-environment.js";
 
+const { apiUrl, siteUrl } = validateBuildEnvironment();
 const root = resolve(".");
 const dist = resolve(root, "dist");
-const siteUrl = (process.env.VITE_SITE_URL || "https://www.newsstore24.com").replace(/\/$/, "");
-const apiUrl = (process.env.VITE_API_URL || "https://newsstore24-1.onrender.com/api").replace(/\/$/, "");
 const defaultDescription =
   "Get the latest breaking news, trending stories and AI-powered summaries across business, technology, sports, world news and more from NewsStore24.";
 const defaultKeywords =
   "latest news, breaking news, AI news summaries, business news, technology news, sports news, world news";
+const organizationId = `${siteUrl}/#organization`;
+const websiteId = `${siteUrl}/#website`;
+
+const createPageStructuredData = (pathname, title, description) => ({
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": organizationId,
+      name: "NewsStore24",
+      url: siteUrl,
+      logo: { "@type": "ImageObject", url: `${siteUrl}/newsstore24-logo.svg` },
+    },
+    {
+      "@type": "WebSite",
+      "@id": websiteId,
+      name: "NewsStore24",
+      url: siteUrl,
+      inLanguage: "en-US",
+      publisher: { "@id": organizationId },
+    },
+    {
+      "@type": "WebPage",
+      "@id": `${siteUrl}${pathname}`,
+      name: title,
+      description,
+      url: `${siteUrl}${pathname}`,
+      inLanguage: "en-US",
+      isPartOf: { "@id": websiteId },
+    },
+    {
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Home", item: siteUrl },
+        ...(pathname === "/" ? [] : [{
+          "@type": "ListItem",
+          position: 2,
+          name: title,
+          item: `${siteUrl}${pathname}`,
+        }]),
+      ],
+    },
+  ],
+});
+
+const createArticleStructuredData = (article, pathname, description, imageUrl) => ({
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": organizationId,
+      name: "NewsStore24",
+      url: siteUrl,
+      logo: { "@type": "ImageObject", url: `${siteUrl}/newsstore24-logo.svg` },
+    },
+    {
+      "@type": "NewsArticle",
+      mainEntityOfPage: { "@type": "WebPage", "@id": `${siteUrl}${pathname}` },
+      headline: article.originalTitle || article.title,
+      description,
+      inLanguage: "en-US",
+      image: imageUrl ? [imageUrl] : undefined,
+      datePublished: article.publishedAt,
+      dateModified: article.updatedAt || article.publishedAt,
+      ...(article.authorName || article.author
+        ? { author: { "@type": "Person", name: article.authorName || article.author } }
+        : {}),
+      publisher: { "@id": organizationId },
+      isBasedOn: article.url,
+    },
+    {
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Home", item: siteUrl },
+        {
+          "@type": "ListItem",
+          position: 2,
+          name: article.category || "News",
+          item: `${siteUrl}/${String(article.category || "").toLowerCase()}`,
+        },
+        { "@type": "ListItem", position: 3, name: article.originalTitle || article.title, item: `${siteUrl}${pathname}` },
+      ],
+    },
+  ],
+});
 
 const pages = {
   "/": ["NewsStore24 | Latest Breaking News & AI Summaries", defaultDescription, defaultKeywords],
@@ -52,11 +137,12 @@ const writePage = async (pathname, title, description, keywords, imageUrl = "", 
     `    <meta property="og:title" content="${escapeAttribute(title)}" />\n` +
       `    <meta property="og:description" content="${escapeAttribute(description)}" />\n` +
       `    <meta property="og:url" content="${escapeAttribute(canonicalUrl)}" />\n` +
-      (imageUrl ? `    <meta property="og:image" content="${escapeAttribute(imageUrl)}" />\n` : "") +
+      (imageUrl ? `    <meta property="og:image" content="${escapeAttribute(imageUrl.startsWith("/") ? `${siteUrl}${imageUrl}` : imageUrl)}" />\n` : "") +
+      (imageUrl ? `    <meta name="twitter:image" content="${escapeAttribute(imageUrl.startsWith("/") ? `${siteUrl}${imageUrl}` : imageUrl)}" />\n` : "") +
       `    <meta name="twitter:title" content="${escapeAttribute(title)}" />\n` +
       `    <meta name="twitter:description" content="${escapeAttribute(description)}" />\n` +
       `    <link rel="canonical" href="${escapeAttribute(canonicalUrl)}" />\n` +
-      (structuredData ? `    <script type="application/ld+json">${escapeJsonForHtml(structuredData)}</script>\n` : "") +
+      (structuredData ? `    <script type="application/ld+json" data-newsstore24-schema="page">${escapeJsonForHtml(structuredData)}</script>\n` : "") +
       "  </head>",
   );
   const outputDirectory = resolve(dist, pathname.slice(1));
@@ -65,16 +151,24 @@ const writePage = async (pathname, title, description, keywords, imageUrl = "", 
 };
 
 const template = await readFile(resolve(dist, "index.html"), "utf8");
+const normalizeSiteReferences = (content) => content
+  .replaceAll("https://www.newsstore24.com", siteUrl)
+  .replaceAll("https://newsstore24.com", siteUrl);
+
+for (const filename of ["robots.txt", "sitemap.xml"]) {
+  const filePath = resolve(dist, filename);
+  const content = await readFile(filePath, "utf8");
+  await writeFile(filePath, normalizeSiteReferences(content));
+}
+
 for (const [pathname, [title, description, keywords]] of Object.entries(pages)) {
-  await writePage(pathname, title, description, keywords);
+  await writePage(pathname, title, description, keywords, "", createPageStructuredData(pathname, title, description));
 }
 
 const sitemapResponse = await fetch(`${apiUrl}/news/sitemap.xml`);
 if (!sitemapResponse.ok) throw new Error(`Article sitemap request failed with ${sitemapResponse.status}.`);
 const sitemap = await sitemapResponse.text();
-const articlePaths = [...sitemap.matchAll(/<loc>[^<]*\/article\/([^<]+)<\/loc>/g)]
-  .map((match) => `/article/${match[1]}`)
-  .filter((pathname, index, paths) => paths.indexOf(pathname) === index);
+const articlePaths = getTargetSiteArticlePaths(sitemap, siteUrl);
 
 let articleCount = 0;
 for (let index = 0; index < articlePaths.length; index += 10) {
@@ -96,19 +190,14 @@ for (let index = 0; index < articlePaths.length; index += 10) {
     const description = article.metaDescription || article.description || defaultDescription;
     const keywords = article.keywords || defaultKeywords;
     const imageUrl = article.generatedImageUrl || article.image || "";
-    await writePage(pathname, title, description, keywords, imageUrl, {
-      "@context": "https://schema.org",
-      "@type": "NewsArticle",
-      mainEntityOfPage: { "@type": "WebPage", "@id": `${siteUrl}${pathname}` },
-      headline: title,
+    await writePage(
+      pathname,
+      title,
       description,
-      image: imageUrl ? [imageUrl] : undefined,
-      datePublished: article.publishedAt,
-      dateModified: article.updatedAt || article.publishedAt,
-      author: { "@type": "Person", name: article.authorName || article.author || article.source || "NewsStore24" },
-      publisher: { "@type": "Organization", name: "NewsStore24" },
-      isBasedOn: article.url,
-    });
+      keywords,
+      imageUrl,
+      createArticleStructuredData(article, pathname, description, imageUrl),
+    );
     return true;
   }));
   articleCount += results.filter(Boolean).length;

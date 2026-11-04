@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prebuild": "node scripts/validate-build-environment.js",
     "build": "vite build && node scripts/prerender-seo.mjs",
     "lint": "oxlint",
     "preview": "vite preview"

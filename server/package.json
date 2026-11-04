@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "nodemon server.js",
     "start": "node server.js",
-    "create-admin": "node scripts/createAdmin.js"
+    "create-admin": "node scripts/createAdmin.js",
+    "bootstrap-super-admin": "node scripts/bootstrapSuperAdmin.js",
+    "migrate-roles": "node scripts/migrateRoles.js",
+    "test": "node --test"
   },
   "keywords": [],
   "author": "",

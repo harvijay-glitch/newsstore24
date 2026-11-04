@@ -1,0 +1,11 @@
+https://www.newsstore24.com/*
+  X-Robots-Tag: index, follow
+
+https://newsstore24.com/*
+  X-Robots-Tag: index, follow
+
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
+
+https://:version.:project.pages.dev/*
+  X-Robots-Tag: noindex

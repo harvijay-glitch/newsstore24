@@ -36,6 +36,10 @@ function setMeta(selector, attribute, value) {
   element.setAttribute("content", value);
 }
 
+function removeMeta(selector) {
+  document.head.querySelector(selector)?.remove();
+}
+
 function SEO({ article }) {
   const { pathname } = useLocation();
 
@@ -51,7 +55,7 @@ function SEO({ article }) {
     const imageUrl = storedImage.startsWith("/") ? `${origin}${storedImage}` : storedImage;
 
     document.title = metadata.title;
-    document.documentElement.lang = "en";
+    document.documentElement.lang = "en-US";
     setMeta('meta[name="description"]', 'name="description"', metadata.description);
     setMeta('meta[name="keywords"]', 'name="keywords"', metadata.keywords);
     setMeta('meta[property="og:title"]', 'property="og:title"', metadata.title);
@@ -66,11 +70,19 @@ function SEO({ article }) {
     setMeta('meta[name="twitter:card"]', 'name="twitter:card"', "summary_large_image");
     setMeta('meta[name="twitter:image"]', 'name="twitter:image"', imageUrl);
     setMeta('meta[name="twitter:image:alt"]', 'name="twitter:image:alt"', article ? `${article.seoTitle || article.title} — ${article.source || SITE_NAME}` : SITE_NAME);
+    if (article?.authorName || article?.author) {
+      setMeta('meta[name="author"]', 'name="author"', article.authorName || article.author);
+    } else {
+      removeMeta('meta[name="author"]');
+    }
     if (article) {
-      setMeta('meta[name="author"]', 'name="author"', article.authorName || article.author || article.source || SITE_NAME);
       setMeta('meta[property="article:published_time"]', 'property="article:published_time"', article.publishedAt || "");
       setMeta('meta[property="article:modified_time"]', 'property="article:modified_time"', article.updatedAt || article.publishedAt || "");
       setMeta('meta[property="article:section"]', 'property="article:section"', article.category || "General");
+    } else {
+      removeMeta('meta[property="article:published_time"]');
+      removeMeta('meta[property="article:modified_time"]');
+      removeMeta('meta[property="article:section"]');
     }
     setMeta('meta[name="robots"]', 'name="robots"', metadata.noIndex ? "noindex, nofollow" : "index, follow");
 
@@ -94,19 +106,31 @@ function SEO({ article }) {
       structuredData.setAttribute("data-newsstore24-schema", "page");
       document.head.appendChild(structuredData);
     }
+    const organizationId = `${origin}/#organization`;
+    const websiteId = `${origin}/#website`;
     const schema = article ? {
       "@context": "https://schema.org",
       "@graph": [
         {
+          "@type": "Organization",
+          "@id": organizationId,
+          name: SITE_NAME,
+          url: origin,
+          logo: { "@type": "ImageObject", url: `${origin}/newsstore24-logo.svg` },
+        },
+        {
           "@type": "NewsArticle",
           mainEntityOfPage: { "@type": "WebPage", "@id": canonicalUrl },
-          headline: article.seoTitle || article.title,
+          headline: article.originalTitle || article.title || metadata.title,
           description: metadata.description,
+          inLanguage: "en-US",
           image: article.generatedImageUrl || article.image ? [imageUrl] : undefined,
           datePublished: article.publishedAt,
           dateModified: article.updatedAt || article.publishedAt,
-          author: { "@type": "Person", name: article.authorName || article.author || article.source || SITE_NAME },
-          publisher: { "@type": "Organization", name: SITE_NAME },
+          ...(article.authorName || article.author
+            ? { author: { "@type": "Person", name: article.authorName || article.author } }
+            : {}),
+          publisher: { "@id": organizationId },
           isBasedOn: article.url,
         },
         {
@@ -120,9 +144,44 @@ function SEO({ article }) {
       ],
     } : {
       "@context": "https://schema.org",
-      "@type": "WebSite",
-      name: SITE_NAME,
-      url: origin,
+      "@graph": [
+        {
+          "@type": "Organization",
+          "@id": organizationId,
+          name: SITE_NAME,
+          url: origin,
+          inLanguage: "en-US",
+          logo: { "@type": "ImageObject", url: `${origin}/newsstore24-logo.svg` },
+        },
+        {
+          "@type": "WebSite",
+          "@id": websiteId,
+          name: SITE_NAME,
+          url: origin,
+          publisher: { "@id": organizationId },
+        },
+        {
+          "@type": "WebPage",
+          "@id": canonicalUrl,
+          name: metadata.title,
+          description: metadata.description,
+          url: canonicalUrl,
+          inLanguage: "en-US",
+          isPartOf: { "@id": websiteId },
+        },
+        {
+          "@type": "BreadcrumbList",
+          itemListElement: [
+            { "@type": "ListItem", position: 1, name: "Home", item: origin },
+            ...(pathname === "/" ? [] : [{
+              "@type": "ListItem",
+              position: 2,
+              name: metadata.title,
+              item: canonicalUrl,
+            }]),
+          ],
+        },
+      ],
     };
     structuredData.textContent = JSON.stringify(schema);
   }, [pathname, article]);

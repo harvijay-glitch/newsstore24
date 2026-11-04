@@ -98,7 +98,7 @@ export const getNewsSummary = async (req, res) => {
         aiResponse: enrichment,
         aiStatus: "completed",
         aiError: "",
-        publishStatus: "published",
+        publishStatus: news.publishStatus,
       });
       return res.json(toSummaryResponse(enrichment));
     } catch (generationError) {

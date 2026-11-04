@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import axios from "axios";
 import { Link } from "react-router-dom";
 import AIImportanceScore from "../components/AIImportanceScore";
 import FactCheckBadge from "../components/FactCheckBadge";
 import TrendingBadge from "../components/TrendingBadge";
+import API from "../services/api";
 
 function SavedNews() {
   const [news, setNews] = useState([]);
@@ -11,9 +11,7 @@ function SavedNews() {
 
   const fetchSavedNews = async () => {
     try {
-      const res = await axios.get(
-        "http://localhost:5000/api/news/saved"
-      );
+      const res = await API.get("/news/saved");
 
       setNews(res.data.articles || []);
     } catch (error) {
@@ -25,9 +23,7 @@ function SavedNews() {
 
   const removeBookmark = async (id) => {
     try {
-      await axios.patch(
-        `http://localhost:5000/api/news/bookmark/${id}`
-      );
+      await API.patch(`/news/bookmark/${id}`);
 
       setNews((prev) =>
         prev.filter((item) => item._id !== id)

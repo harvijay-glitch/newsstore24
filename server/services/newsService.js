@@ -110,7 +110,11 @@ const repairBurstImportQuota = async (processingDate) => {
 };
 
 // Fetch News
-export const fetchAndSaveNews = async (category = "General", generateSummaries = true) => {
+export const fetchAndSaveNews = async (
+  category = "General",
+  generateSummaries = true,
+  { runAiSummaries = generatePendingAISummaries, postToSocial = postToX } = {}
+) => {
   try {
     const processingDate = getProcessingDate();
     await repairBurstImportQuota(processingDate);
@@ -224,7 +228,7 @@ export const fetchAndSaveNews = async (category = "General", generateSummaries =
         stats.saved += 1;
 
         // Post to X automatically
-        postToX({
+        postToSocial({
           title: savedArticle.title,
           url: savedArticle.url,
         }).catch((error) => console.error("Failed to post to X:", error.message));
@@ -245,7 +249,7 @@ export const fetchAndSaveNews = async (category = "General", generateSummaries =
     await backfillFactCheckStatuses();
     await backfillTrendingBadges();
     if (generateSummaries && savedIds.length) {
-      const aiStats = await generatePendingAISummaries(savedIds, processingDate);
+      const aiStats = await runAiSummaries(savedIds, processingDate);
       stats.aiCompleted = aiStats.completed;
       stats.aiFailed = aiStats.failed;
     }

@@ -4,7 +4,11 @@ const getApiBaseUrl = () => {
   const configured = import.meta.env.VITE_API_URL?.trim();
   if (configured) return configured.replace(/\/$/, "");
 
-  return "https://newsstore24-1.onrender.com/api";
+  if (import.meta.env.PROD) {
+    throw new Error("VITE_API_URL must be configured for production builds.");
+  }
+
+  return "http://localhost:5000/api";
 };
 
 const API = axios.create({

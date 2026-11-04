@@ -4,7 +4,11 @@ import { createArticleEnrichmentFallback, generateArticleEnrichment } from "./op
 import { generateAndStoreArticleImage } from "./aiImageService.js";
 import { isPublishable } from "./editorialService.js";
 
-export const generatePendingAISummaries = async (newsIds = [], processingDate = "") => {
+export const generatePendingAISummaries = async (
+  newsIds = [],
+  processingDate = "",
+  { enrich = generateArticleEnrichment, generateImage = generateAndStoreArticleImage } = {}
+) => {
   try {
     // Only articles created by the current import run are eligible. Failed
     // articles are intentionally never selected again automatically.
@@ -31,8 +35,8 @@ export const generatePendingAISummaries = async (newsIds = [], processingDate = 
 
       try {
         console.log("Generating AI:", news.title);
-        const enrichment = await generateArticleEnrichment(news);
-        const imageResult = await generateAndStoreArticleImage({
+        const enrichment = await enrich(news);
+        const imageResult = await generateImage({
           _id: news._id,
           title: enrichment.rewrittenTitle || news.title,
           description: enrichment.aiSummary || news.description,

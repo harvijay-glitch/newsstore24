@@ -10,6 +10,8 @@ import translationRoutes from "./routes/translationRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
 import User from "./models/User.js";
 import { refreshAllNews } from "./services/newsService.js";
+import { runScheduledNewsAutomation } from "./services/newsAutomationService.js";
+import { isLegacyNewsImporterEnabled, registerNewsSchedulers } from "./services/newsScheduler.js";
 
 dotenv.config();
 
@@ -48,20 +50,6 @@ app.get("/", (req, res) => {
   });
 });
 
-// Import one category every 90 minutes. The persisted database gate remains the
-// final guard when Render restarts or multiple instances overlap briefly.
-const scheduledCategories = ["general", "world", "business", "technology", "sports", "crypto", "stock"];
-let scheduledCategoryIndex = 0;
-
-const runScheduledNewsRefresh = () => {
-  const category = scheduledCategories[scheduledCategoryIndex % scheduledCategories.length];
-  scheduledCategoryIndex += 1;
-  console.log(`📰 Checking scheduled ${category} news update...`);
-  refreshAllNews(category).catch((error) => console.error("Scheduled news refresh failed:", error.message));
-};
-
-const NEWS_REFRESH_INTERVAL_MS = 90 * 60 * 1000;
-
 const PORT = process.env.PORT || 5000;
 
 const ensureAdminAccount = async () => {
@@ -81,11 +69,10 @@ const ensureAdminAccount = async () => {
   const passwordHash = await bcrypt.hash(password, 12);
   const user = await User.findOneAndUpdate(
     { email },
-    { $set: { name, passwordHash, role: "admin" } },
+    { $set: { name, passwordHash }, $setOnInsert: { role: "administrator", isActive: true } },
     { upsert: true, new: true, setDefaultsOnInsert: true }
   );
-
-  console.log(`Admin account is ready for ${user.email}.`);
+  console.log(`Administrator account is ready for ${user.email}.`);
 };
 
 const startServer = async () => {
@@ -94,8 +81,11 @@ const startServer = async () => {
 
   app.listen(PORT, () => {
     console.log(`🚀 Server Running on Port ${PORT}`);
-    runScheduledNewsRefresh();
-    setInterval(runScheduledNewsRefresh, NEWS_REFRESH_INTERVAL_MS);
+    registerNewsSchedulers({
+      importerEnabled: isLegacyNewsImporterEnabled(process.env.NEWS_IMPORTER_ENABLED),
+      refreshAllNews,
+      runScheduledNewsAutomation,
+    });
   });
 };
 

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import BrandLogo from "../components/BrandLogo";
 import { getStoredAdminSession, loginAdmin } from "../services/authService";
+import { getAdminHomePath } from "../services/rolePermissions";
 
 function AdminLogin() {
   const navigate = useNavigate();
@@ -10,15 +11,16 @@ function AdminLogin() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  if (getStoredAdminSession()) return <Navigate to="/admin" replace />;
+  const currentSession = getStoredAdminSession();
+  if (currentSession) return <Navigate to={getAdminHomePath(currentSession.user.role)} replace />;
 
   const submit = async (event) => {
     event.preventDefault();
     setError("");
     setLoading(true);
     try {
-      await loginAdmin({ email, password });
-      navigate("/admin", { replace: true });
+      const session = await loginAdmin({ email, password });
+      navigate(getAdminHomePath(session.user.role), { replace: true });
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Login failed. Please try again.");
     } finally {

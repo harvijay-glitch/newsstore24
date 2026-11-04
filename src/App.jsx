@@ -27,6 +27,8 @@ const Author = lazy(() => import("./pages/Author"));
 const Search = lazy(() => import("./pages/Search"));
 const AdminMedia = lazy(() => import("./pages/AdminMedia"));
 const AdminPages = lazy(() => import("./pages/AdminPages"));
+const AdminUsers = lazy(() => import("./pages/AdminUsers"));
+const AdminSeoOpportunities = lazy(() => import("./pages/AdminSeoOpportunities"));
 const CmsPageView = lazy(() => import("./pages/CmsPageView"));
 const AdvancedAnalyticsPage = lazy(() => import("./pages/AdminAdvanced").then((module) => ({ default: module.AdvancedAnalyticsPage })));
 const MonetizationPage = lazy(() => import("./pages/AdminAdvanced").then((module) => ({ default: module.MonetizationPage })));
@@ -99,20 +101,22 @@ function App() {
         <Route path="/terms" element={<Terms />} />
         <Route path="/saved" element={<SavedNews />} />
         <Route path="/daily-brief" element={<DailyBrief />} />
-        <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
-        <Route path="/admin/posts" element={<AdminRoute><AdminPostsListPage /></AdminRoute>} />
-        <Route path="/admin/posts/new" element={<AdminRoute><AdminPostFormPage /></AdminRoute>} />
-        <Route path="/admin/posts/edit/:id" element={<AdminRoute><AdminPostFormPage /></AdminRoute>} />
-        <Route path="/admin/news" element={<AdminRoute><AdminNewsListPage /></AdminRoute>} />
-        <Route path="/admin/news/new" element={<AdminRoute><AdminNewsFormPage /></AdminRoute>} />
-        <Route path="/admin/news/edit/:id" element={<AdminRoute><AdminNewsFormPage /></AdminRoute>} />
-        <Route path="/admin/media" element={<AdminRoute><AdminMedia /></AdminRoute>} />
-        <Route path="/admin/pages" element={<AdminRoute><AdminPages /></AdminRoute>} />
-        <Route path="/admin/analytics" element={<AdminRoute><AdminDashboard.AdminAnalyticsPage /></AdminRoute>} />
-        <Route path="/admin/advanced-analytics" element={<AdminRoute><AdvancedAnalyticsPage /></AdminRoute>} />
-        <Route path="/admin/monetization" element={<AdminRoute><MonetizationPage /></AdminRoute>} />
-        <Route path="/admin/advanced-ai" element={<AdminRoute><AdvancedAIPage /></AdminRoute>} />
-        <Route path="/admin/settings" element={<AdminRoute><AdminDashboard.AdminPlaceholderPage title="Settings" eyebrow="Settings" description="Settings placeholder. Configuration and preferences will be added later." /></AdminRoute>} />
+        <Route path="/admin" element={<AdminRoute permission={["dashboard:read", "seo:read"]}><AdminDashboard /></AdminRoute>} />
+        <Route path="/admin/users" element={<AdminRoute permission="users:manage"><AdminUsers /></AdminRoute>} />
+        <Route path="/admin/seo-opportunities" element={<AdminRoute permission={["seo:read", "content:read"]}><AdminSeoOpportunities /></AdminRoute>} />
+        <Route path="/admin/posts" element={<AdminRoute permission="content:read"><AdminPostsListPage /></AdminRoute>} />
+        <Route path="/admin/posts/new" element={<AdminRoute permission="content:manage"><AdminPostFormPage /></AdminRoute>} />
+        <Route path="/admin/posts/edit/:id" element={<AdminRoute permission="content:manage"><AdminPostFormPage /></AdminRoute>} />
+        <Route path="/admin/news" element={<AdminRoute permission={["content:read", "content:read_own"]}><AdminNewsListPage /></AdminRoute>} />
+        <Route path="/admin/news/new" element={<AdminRoute permission={["content:manage", "content:create_draft"]}><AdminNewsFormPage /></AdminRoute>} />
+        <Route path="/admin/news/edit/:id" element={<AdminRoute permission={["content:manage", "content:edit_own"]}><AdminNewsFormPage /></AdminRoute>} />
+        <Route path="/admin/media" element={<AdminRoute permission="media:read"><AdminMedia /></AdminRoute>} />
+        <Route path="/admin/pages" element={<AdminRoute permission="pages:manage"><AdminPages /></AdminRoute>} />
+        <Route path="/admin/analytics" element={<AdminRoute permission="analytics:read"><AdminDashboard.AdminAnalyticsPage /></AdminRoute>} />
+        <Route path="/admin/advanced-analytics" element={<AdminRoute permission="analytics:read"><AdvancedAnalyticsPage /></AdminRoute>} />
+        <Route path="/admin/monetization" element={<AdminRoute permission="monetization:read"><MonetizationPage /></AdminRoute>} />
+        <Route path="/admin/advanced-ai" element={<AdminRoute permission="content:manage"><AdvancedAIPage /></AdminRoute>} />
+        <Route path="/admin/settings" element={<AdminRoute permission="system:manage"><AdminDashboard.AdminPlaceholderPage title="Settings" eyebrow="Settings" description="Settings placeholder. Configuration and preferences will be added later." /></AdminRoute>} />
         <Route path="/admin/login" element={<AdminLogin />} />
         <Route path="/article/:id" element={<Article language={language} />} />
         <Route path="/author/:name" element={<Author />} />

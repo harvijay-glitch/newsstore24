@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import API from "../services/api";
+import { getStoredAdminSession } from "../services/authService";
+import { hasRolePermission, normalizeRole } from "../services/rolePermissions";
 import { AdminLayout } from "./AdminDashboard";
 
 const statusOptions = ["all", "draft", "published"];
@@ -84,6 +86,7 @@ function RichTextEditor({ value, onChange }) {
 
 export function AdminPostsListPage() {
   const navigate = useNavigate();
+  const role = normalizeRole(getStoredAdminSession()?.user?.role);
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -202,7 +205,7 @@ export function AdminPostsListPage() {
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
                           <button type="button" onClick={() => navigate(`/admin/posts/edit/${post._id}`)} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">Edit</button>
-                          <button type="button" onClick={() => handleDelete(post._id, post.title)} className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100">Delete</button>
+                          {hasRolePermission(role, ["content:delete"]) && <button type="button" onClick={() => handleDelete(post._id, post.title)} className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100">Delete</button>}
                         </div>
                       </td>
                     </tr>

@@ -1,30 +1,50 @@
 import { useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
-import { logoutAdmin } from "../services/authService";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { getStoredAdminSession, logoutAdmin } from "../services/authService";
+import { getRoleLabel, hasRolePermission, normalizeRole } from "../services/rolePermissions";
 import API, { getApiErrorMessage } from "../services/api";
 
 const sidebarItems = [
-  { label: "Dashboard", path: "/admin" },
-  { label: "Posts", path: "/admin/posts" },
-  { label: "News", path: "/admin/news" },
-  { label: "Media", path: "/admin/media" },
-  { label: "Pages", path: "/admin/pages" },
-  { label: "Analytics", path: "/admin/analytics" },
-  { label: "Advanced Analytics", path: "/admin/advanced-analytics" },
-  { label: "Monetization", path: "/admin/monetization" },
-  { label: "Advanced AI", path: "/admin/advanced-ai" },
-  { label: "Settings", path: "/admin/settings" },
-  { label: "Logout", path: null },
+  { label: "Dashboard", path: "/admin", permissions: ["dashboard:read", "seo:read"] },
+  { label: "SEO & News Opportunities", path: "/admin/seo-opportunities", permissions: ["seo:read", "content:read"] },
+  { label: "Users", path: "/admin/users", permissions: ["users:manage"] },
+  { label: "Posts", path: "/admin/posts", permissions: ["content:read"] },
+  { label: "News", path: "/admin/news", permissions: ["content:read", "content:read_own"] },
+  { label: "Media", path: "/admin/media", permissions: ["media:read"] },
+  { label: "Pages", path: "/admin/pages", permissions: ["pages:manage"] },
+  { label: "Analytics", path: "/admin/analytics", permissions: ["analytics:read"] },
+  { label: "Advanced Analytics", path: "/admin/advanced-analytics", permissions: ["analytics:read"] },
+  { label: "Monetization", path: "/admin/monetization", permissions: ["monetization:read"] },
+  { label: "Advanced AI", path: "/admin/advanced-ai", permissions: ["content:manage"] },
+  { label: "Settings", path: "/admin/settings", permissions: ["system:manage"] },
+  { label: "Logout", path: null, permissions: [] },
 ];
 
 function AdminLayout({ pageEyebrow, pageTitle, children }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const account = getStoredAdminSession()?.user;
+  const role = normalizeRole(account?.role);
+  const visibleItems = sidebarItems.filter((item) => item.path === null || hasRolePermission(role, item.permissions));
+  const accountName = account?.name?.trim() || account?.email || "Administrator";
+  const accountInitials = accountName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase();
+  const today = new Date().toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
 
-  const activeItem = sidebarItems.find((item) => {
+  const activeItem = visibleItems.find((item) => {
     if (item.label === "Logout") return false;
     if (item.path === "/admin") return location.pathname === "/admin";
+    if (item.path === "/admin/seo-opportunities") return location.pathname === item.path;
     if (item.path === "/admin/posts") return location.pathname === "/admin/posts" || location.pathname.startsWith("/admin/posts/");
     if (item.path === "/admin/news") return location.pathname === "/admin/news" || location.pathname.startsWith("/admin/news/");
     return location.pathname === item.path;
@@ -58,7 +78,7 @@ function AdminLayout({ pageEyebrow, pageTitle, children }) {
         </div>
 
         <nav className="mt-6 space-y-1 px-3">
-          {sidebarItems.map((item) => {
+          {visibleItems.map((item) => {
             const isActive = item.label === activeItem;
             const isLogout = item.label === "Logout";
 
@@ -76,11 +96,6 @@ function AdminLayout({ pageEyebrow, pageTitle, children }) {
                 }`}
               >
                 <span>{item.label}</span>
-                {!isLogout && item.label !== "Dashboard" && (
-                  <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] uppercase tracking-[0.2em] text-slate-400">
-                    {item.label === "Posts" ? "12" : item.label === "News" ? "86" : item.label === "Media" ? "204" : item.label === "Analytics" ? "Live" : "12"}
-                  </span>
-                )}
               </button>
             );
           })}
@@ -88,10 +103,10 @@ function AdminLayout({ pageEyebrow, pageTitle, children }) {
 
         <div className="mt-auto border-t border-slate-800 p-4">
           <div className="flex items-center gap-3 rounded-2xl bg-slate-900 p-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-700 text-sm font-bold text-white">AD</div>
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-700 text-sm font-bold text-white">{accountInitials}</div>
             <div>
-              <p className="text-sm font-semibold text-white">Admin Desk</p>
-              <p className="text-xs text-slate-400">Operations</p>
+              <p className="max-w-40 truncate text-sm font-semibold text-white">{accountName}</p>
+              <p className="text-xs text-slate-400">{getRoleLabel(role)}</p>
             </div>
           </div>
         </div>
@@ -109,10 +124,10 @@ function AdminLayout({ pageEyebrow, pageTitle, children }) {
             </div>
 
             <div className="flex items-center gap-3">
-              <button type="button" onClick={() => navigate("/admin/posts/new")} className="hidden rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm sm:inline-flex">+ New Post</button>
+              {hasRolePermission(role, ["content:manage", "content:create_draft"]) && <button type="button" onClick={() => navigate(role === "contributor" ? "/admin/news/new" : "/admin/posts/new")} className="hidden rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm sm:inline-flex">{role === "contributor" ? "+ New Draft" : "+ New Post"}</button>}
               <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-right shadow-sm">
                 <p className="text-[10px] uppercase tracking-[0.2em] text-slate-500">Today</p>
-                <p className="text-sm font-semibold text-slate-800">Aug 12, 2026</p>
+                <p className="text-sm font-semibold text-slate-800">{today}</p>
               </div>
             </div>
           </div>
@@ -151,7 +166,6 @@ function DashboardCards() {
           <div key={stat.label} className={`${stat.accent} rounded-2xl p-5 shadow-sm ring-1 ring-black/5`}>
             <div className="flex items-center justify-between gap-4">
               <span className="text-sm font-medium opacity-90">{stat.label}</span>
-              <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.18em]">Live</span>
             </div>
             <p className="mt-6 text-3xl font-black tracking-tight">{stat.value}</p>
           </div>
@@ -165,7 +179,7 @@ function DashboardCards() {
               <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-slate-500">Content</p>
               <h2 className="mt-2 text-xl font-black text-slate-950">Latest updates</h2>
             </div>
-            <button type="button" className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700">View all</button>
+            <Link to="/admin/news" className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700">View all</Link>
           </div>
 
           <div className="mt-6 space-y-4">
@@ -195,6 +209,17 @@ function DashboardCards() {
 }
 
 function AdminDashboard() {
+  const role = normalizeRole(getStoredAdminSession()?.user?.role);
+  if (role === "seo_manager") {
+    return (
+      <AdminLayout pageEyebrow="SEO" pageTitle="SEO Dashboard">
+        <section className="rounded-3xl border border-amber-200 bg-amber-50 p-6 text-amber-950">
+          <h2 className="text-xl font-bold">SEO reporting is not connected yet</h2>
+          <p className="mt-2 text-sm leading-6">NewsStore24 currently has no Search Console, keyword research, or technical SEO reporting integration. No SEO metrics are available in this admin area.</p>
+        </section>
+      </AdminLayout>
+    );
+  }
   return (
     <AdminLayout pageEyebrow="Overview" pageTitle="Dashboard">
       <DashboardCards />

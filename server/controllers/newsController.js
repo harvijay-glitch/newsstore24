@@ -3,6 +3,8 @@ import MediaAsset from "../models/MediaAsset.js";
 import CmsPage from "../models/CmsPage.js";
 import mongoose from "mongoose";
 import { fetchAndSaveNews } from "../services/newsService.js";
+import { hasPermission, hasRole } from "../auth/roles.js";
+import { AuditLogWriteError, recordAuditEvent } from "../services/auditService.js";
 
 const categoryKeywords = {
   world: "world|global|international|china|europe|ukraine|israel",
@@ -17,6 +19,16 @@ const NEWS_CACHE_TTL_MS = 5 * 60 * 1000;
 const getPublicSiteUrl = () => String(process.env.PUBLIC_SITE_URL || process.env.APP_URL || "https://www.newsstore24.com")
   .replace(/\/$/, "")
   .replace(/^https:\/\/newsstore24\.com(?=\/|$)/i, "https://www.newsstore24.com");
+const respondToContentError = (res, error, logMessage, userMessage) => {
+  if (error instanceof AuditLogWriteError) {
+    return res.status(503).json({
+      success: false,
+      message: "The content change may have succeeded, but its audit record failed. Refresh and verify the content before retrying.",
+    });
+  }
+  console.error(`${logMessage}:`, error.message);
+  return res.status(500).json({ success: false, message: userMessage });
+};
 
 // =========================
 // Get Latest News
@@ -170,7 +182,11 @@ export const toggleBookmark = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const news = await News.findById(id);
+    const news = await News.findOne({
+      _id: id,
+      publishStatus: "published",
+      aiStatus: "completed",
+    });
 
     if (!news) {
       return res.status(404).json({
@@ -207,6 +223,8 @@ export const getBookmarkedNews = async (req, res) => {
   try {
     const articles = await News.find({
       bookmarked: true,
+      publishStatus: "published",
+      aiStatus: "completed",
     }).sort({
       publishedAt: -1,
     });
@@ -311,6 +329,7 @@ export const getRecommendations = async (req, res) => {
 
 export const createAdminNews = async (req, res) => {
   try {
+    const isContributor = hasRole(req.user.role, "contributor");
     const {
       title,
       category = "General",
@@ -340,10 +359,10 @@ export const createAdminNews = async (req, res) => {
 
     const finalUrl = String(url || `https://inkl.news/${String(title).trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]+/g, "") || Date.now()}`).trim();
     const normalizedSlug = String(title).trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]+/g, "") || `news-${Date.now()}`;
-    const resolvedPublishStatus = ["draft", "published", "rejected"].includes(status || publishStatus)
+    const resolvedPublishStatus = !isContributor && ["draft", "published", "rejected"].includes(status || publishStatus)
       ? (status || publishStatus)
       : "draft";
-    const resolvedAiStatus = ["pending", "processing", "completed", "failed"].includes(aiStatus)
+    const resolvedAiStatus = !isContributor && ["pending", "processing", "completed", "failed"].includes(aiStatus)
       ? aiStatus
       : "pending";
 
@@ -357,22 +376,27 @@ export const createAdminNews = async (req, res) => {
       image: String(image || "").trim(),
       description: String(description || "").trim(),
       content: String(content || "").trim(),
-      author: String(author || "").trim(),
+      author: isContributor ? "" : String(author || "").trim(),
+      authorName: isContributor ? String(req.user.name || "").trim() : "",
+      createdBy: req.user._id,
       seoTitle: String(seoTitle || "").trim(),
       metaDescription: String(metaDescription || "").trim(),
       publishStatus: resolvedPublishStatus,
       aiStatus: resolvedPublishStatus === "published" && resolvedAiStatus === "pending" ? "completed" : resolvedAiStatus,
-      featured: Boolean(featured),
-      publishedAt: publishedAt ? new Date(publishedAt) : resolvedPublishStatus === "published" ? new Date() : null,
-      aiSummary: String(aiSummary || "").trim(),
-      keyPoints: Array.isArray(keyPoints) ? keyPoints.map(String).map((point) => point.trim()).filter(Boolean) : [],
-      keyFacts: Array.isArray(keyFacts) ? keyFacts.map(String).map((fact) => fact.trim()).filter(Boolean) : [],
-      whyThisMatters: String(whyThisMatters || whyItMatters || "").trim(),
-      whyItMatters: String(whyItMatters || whyThisMatters || "").trim(),
+      featured: hasPermission(req.user.role, "content:feature") && Boolean(featured),
+      publishedAt: !isContributor && publishedAt ? new Date(publishedAt) : resolvedPublishStatus === "published" ? new Date() : null,
+      aiSummary: isContributor ? "" : String(aiSummary || "").trim(),
+      keyPoints: !isContributor && Array.isArray(keyPoints) ? keyPoints.map(String).map((point) => point.trim()).filter(Boolean) : [],
+      keyFacts: !isContributor && Array.isArray(keyFacts) ? keyFacts.map(String).map((fact) => fact.trim()).filter(Boolean) : [],
+      whyThisMatters: isContributor ? "" : String(whyThisMatters || whyItMatters || "").trim(),
+      whyItMatters: isContributor ? "" : String(whyItMatters || whyThisMatters || "").trim(),
       slug: `${normalizedSlug}${existingSlugCount ? `-${Date.now()}` : ""}`,
       views: 0,
       bookmarked: false,
     });
+    if (item.publishStatus === "published") {
+      await recordAuditEvent(req, "content.publish", item._id, "news", null, { title: item.title });
+    }
 
     res.status(201).json({
       success: true,
@@ -385,8 +409,7 @@ export const createAdminNews = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("Create admin news failed:", error.message);
-    res.status(500).json({ success: false, message: "News could not be created." });
+    respondToContentError(res, error, "Create admin news failed", "News could not be created.");
   }
 };
 
@@ -408,6 +431,10 @@ export const getAdminNews = async (req, res) => {
         { source: { $regex: search, $options: "i" } },
         { author: { $regex: search, $options: "i" } },
       ];
+    }
+    if (hasRole(req.user.role, "contributor")) {
+      filters.createdBy = req.user._id;
+      filters.publishStatus = "draft";
     }
 
     const [news, total] = await Promise.all([
@@ -439,7 +466,12 @@ export const getAdminNews = async (req, res) => {
 
 export const getAdminNewsById = async (req, res) => {
   try {
-    const item = await News.findById(req.params.id).lean();
+    const filter = hasRole(req.user.role, "contributor")
+      ? { _id: req.params.id, createdBy: req.user._id, publishStatus: "draft" }
+      : { _id: req.params.id };
+    const item = await News.findOne(filter)
+      .select("+sourceVerificationStatus +sourceAvailability +sourceFeedId +aiGenerationType +revisionOf +generatedFromOpportunity +generationWarnings +qualityScore")
+      .lean();
     if (!item) {
       return res.status(404).json({ success: false, message: "News item not found." });
     }
@@ -461,7 +493,11 @@ export const getAdminNewsById = async (req, res) => {
 
 export const updateAdminNews = async (req, res) => {
   try {
-    const item = await News.findById(req.params.id);
+    const isContributor = hasRole(req.user.role, "contributor");
+    const filter = isContributor
+      ? { _id: req.params.id, createdBy: req.user._id, publishStatus: "draft" }
+      : { _id: req.params.id };
+    const item = await News.findOne(filter);
     if (!item) return res.status(404).json({ success: false, message: "News item not found." });
 
     const {
@@ -491,6 +527,33 @@ export const updateAdminNews = async (req, res) => {
       return res.status(400).json({ success: false, message: "Title is required." });
     }
 
+    if (isContributor) {
+      const updated = await News.findOneAndUpdate(
+        { _id: req.params.id, createdBy: req.user._id, publishStatus: "draft" },
+        { $set: {
+          title: String(title).trim(),
+          category: String(category || item.category || "General").trim(),
+          source: String(source || item.source || "").trim(),
+          description: String(description ?? item.description ?? ""),
+          content: String(content ?? item.content ?? ""),
+          image: String(image ?? item.image ?? ""),
+          url: String(url || item.url || "").trim() || item.url,
+          seoTitle: String(seoTitle ?? item.seoTitle ?? ""),
+          metaDescription: String(metaDescription ?? item.metaDescription ?? ""),
+          publishStatus: "draft",
+          featured: false,
+        } },
+        { new: true, runValidators: true }
+      );
+      if (!updated) return res.status(404).json({ success: false, message: "Draft not found." });
+      return res.json({
+        success: true,
+        message: "Draft updated successfully.",
+        news: { ...updated.toObject(), status: "draft", featured: false },
+      });
+    }
+
+    const previousStatus = item.publishStatus;
     const requestedStatus = status || publishStatus;
     const validStatus = ["draft", "published", "rejected"].includes(requestedStatus)
       ? requestedStatus
@@ -517,7 +580,7 @@ export const updateAdminNews = async (req, res) => {
     }
     item.publishStatus = validStatus;
     item.aiStatus = validStatus === "published" && validAiStatus === "pending" ? "completed" : validAiStatus;
-    item.featured = Boolean(featured);
+    if (hasPermission(req.user.role, "content:feature")) item.featured = Boolean(featured);
 
     if (publishedAt) {
       item.publishedAt = new Date(publishedAt);
@@ -526,6 +589,16 @@ export const updateAdminNews = async (req, res) => {
     }
 
     await item.save();
+    if (previousStatus !== item.publishStatus) {
+      await recordAuditEvent(
+        req,
+        item.publishStatus === "published" ? "content.publish" : "content.status.update",
+        item._id,
+        "news",
+        { status: previousStatus },
+        { status: item.publishStatus }
+      );
+    }
 
     res.json({
       success: true,
@@ -538,8 +611,7 @@ export const updateAdminNews = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("Update admin news failed:", error.message);
-    res.status(500).json({ success: false, message: "News item could not be updated." });
+    respondToContentError(res, error, "Update admin news failed", "News item could not be updated.");
   }
 };
 
@@ -549,11 +621,11 @@ export const deleteAdminNews = async (req, res) => {
     if (!item) return res.status(404).json({ success: false, message: "News item not found." });
 
     await News.findByIdAndDelete(req.params.id);
+    await recordAuditEvent(req, "content.delete", item._id, "news", { title: item.title }, null);
 
     res.json({ success: true, message: "News item deleted successfully." });
   } catch (error) {
-    console.error("Delete admin news failed:", error.message);
-    res.status(500).json({ success: false, message: "News item could not be deleted." });
+    respondToContentError(res, error, "Delete admin news failed", "News item could not be deleted.");
   }
 };
 
@@ -697,6 +769,7 @@ export const createAdminPost = async (req, res) => {
       metaDescription: String(metaDescription || ""),
       keywords: Array.isArray(tags) ? tags.map((tag) => String(tag).trim()).filter(Boolean) : String(tags || "").split(",").map((tag) => tag.trim()).filter(Boolean),
       author: String(author || "NewsStore24 Editorial Desk").trim(),
+      createdBy: req.user._id,
       publishStatus: status === "published" ? "published" : "draft",
       publishedAt: status === "published" ? new Date(publishedAt || Date.now()) : null,
       url: `${siteUrl}/article/${finalSlug}`,
@@ -707,6 +780,9 @@ export const createAdminPost = async (req, res) => {
       aiImportance: 1,
       views: 0,
     });
+    if (finalPost.publishStatus === "published") {
+      await recordAuditEvent(req, "content.publish", finalPost._id, "post", null, { title: finalPost.title });
+    }
 
     res.status(201).json({
       success: true,
@@ -719,8 +795,7 @@ export const createAdminPost = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("Create admin post failed:", error.message);
-    res.status(500).json({ success: false, message: "Post could not be saved." });
+    respondToContentError(res, error, "Create admin post failed", "Post could not be saved.");
   }
 };
 
@@ -776,12 +851,23 @@ export const updateAdminPost = async (req, res) => {
       ? tags.map((tag) => String(tag).trim()).filter(Boolean)
       : String(tags || "").split(",").map((tag) => tag.trim()).filter(Boolean);
     post.author = String(author || post.author || "NewsStore24 Editorial Desk").trim();
+    const previousStatus = post.publishStatus;
     post.publishStatus = status === "published" ? "published" : "draft";
     post.publishedAt = status === "published" ? new Date(publishedAt || post.publishedAt || Date.now()) : null;
     post.url = `${siteUrl}/article/${post.slug}`;
     post.aiSummary = post.aiSummary || String(description || "");
 
     await post.save();
+    if (previousStatus !== post.publishStatus) {
+      await recordAuditEvent(
+        req,
+        post.publishStatus === "published" ? "content.publish" : "content.status.update",
+        post._id,
+        "post",
+        { status: previousStatus },
+        { status: post.publishStatus }
+      );
+    }
 
     res.json({
       success: true,
@@ -794,8 +880,7 @@ export const updateAdminPost = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("Update admin post failed:", error.message);
-    res.status(500).json({ success: false, message: "Post could not be updated." });
+    respondToContentError(res, error, "Update admin post failed", "Post could not be updated.");
   }
 };
 
@@ -805,11 +890,11 @@ export const deleteAdminPost = async (req, res) => {
     if (!post) return res.status(404).json({ success: false, message: "Post not found." });
 
     await News.findByIdAndDelete(req.params.id);
+    await recordAuditEvent(req, "content.delete", post._id, "post", { title: post.title }, null);
 
     res.json({ success: true, message: "Post deleted successfully." });
   } catch (error) {
-    console.error("Delete admin post failed:", error.message);
-    res.status(500).json({ success: false, message: "Post could not be deleted." });
+    respondToContentError(res, error, "Delete admin post failed", "Post could not be deleted.");
   }
 };
 
