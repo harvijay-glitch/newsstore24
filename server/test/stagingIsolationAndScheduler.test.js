@@ -28,6 +28,10 @@ const stagingDatabaseEnvironment = {
 };
 
 test("database connections fail closed unless endpoint and trusted cluster identities are explicit", async () => {
+  const legacyProductionUri = "mongodb+srv://production.example/newsstore24";
+  assert.equal(validateDatabaseEnvironment({
+    MONGO_URI: legacyProductionUri,
+  }), legacyProductionUri, "existing production deployments do not require new MongoDB identity variables");
   assert.throws(() => validateDatabaseEnvironment({
     NEWS_ENVIRONMENT: "staging",
   }), /MONGO_URI must be configured/);
@@ -46,7 +50,7 @@ test("database connections fail closed unless endpoint and trusted cluster ident
   assert.throws(() => validateDatabaseEnvironment({
     ...stagingDatabaseEnvironment,
     MONGO_STAGING_CLUSTER_ID: "",
-  }), /MONGO_STAGING_CLUSTER_ID/);
+  }), /staging\/production cluster identities/);
   assert.throws(() => validateDatabaseEnvironment({
     ...stagingDatabaseEnvironment,
     MONGO_STAGING_CLUSTER_ID: "unverified-cluster",

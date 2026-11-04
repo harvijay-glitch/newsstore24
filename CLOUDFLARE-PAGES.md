@@ -23,10 +23,13 @@ Builds fail if the target or either URL is missing. Staging builds reject the kn
 
 The `/sitemap-news.xml` Pages Function also requires runtime variables `NEWS_BUILD_TARGET` (`staging` or `production`) and `NEWS_API_URL` (the matching API base ending in `/api`). Its staging mode rejects the known production Render host and returns `503` if either value is missing or invalid; it does not fall back to the production API. Keep these runtime variables aligned with the corresponding `VITE_BUILD_TARGET` and `VITE_API_URL` build variables. The prerenderer also rejects sitemap article URLs outside `VITE_SITE_URL` and rewrites static staging robots/sitemap references to that site origin.
 
-The staging backend needs separate configuration by variable name:
+The staging backend needs separate configuration by variable name. Set the cluster identity values from the MongoDB provider's trusted infrastructure inventory; the application refuses staging startup if any are missing or inconsistent:
 
-- `NEWS_ENVIRONMENT` — set to `staging`; the backend then fails closed unless `MONGO_URI` names a MongoDB database containing a `staging` segment.
-- `MONGO_URI` — connect only to a separately verified staging database. GridFS article images use the same database.
+- `NEWS_ENVIRONMENT` — set to `staging`.
+- `MONGO_URI` — connect only to the independently verified staging cluster and database. GridFS article images use the same database.
+- `MONGO_EXPECTED_HOST` and `MONGO_EXPECTED_DATABASE` — exact staging endpoint and database that must match `MONGO_URI`.
+- `MONGO_CLUSTER_ID` and `MONGO_STAGING_CLUSTER_ID` — staging cluster identity; these must match each other and be distinct from production.
+- `MONGO_PRODUCTION_HOST` and `MONGO_PRODUCTION_CLUSTER_ID` — trusted production identity used to reject staging targets that point to production.
 - `FRONTEND_URL` — the exact Pages preview origin allowed by the existing CORS policy.
 - `PUBLIC_SITE_URL` — the staging origin used for sitemap and canonical URLs.
 - `NEWS_IMPORTER_ENABLED=false` — prevent the legacy GNews scheduled importer from running in staging.
@@ -34,7 +37,7 @@ The staging backend needs separate configuration by variable name:
 - `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `ADMIN_NAME` — optional staging admin bootstrap values; use a disposable staging account.
 - `OPENROUTER_API_KEY` and `OPENAI_API_KEY` — only if real staging AI calls are separately approved; mocked tests do not need these.
 
-Do not copy production credentials. Staging database isolation must include a separately named database and a MongoDB account restricted to that database; a database name check cannot verify cluster access controls. The application has no default MongoDB URI, and `NEWS_ENVIRONMENT=staging` rejects a missing URI or a URI whose database name lacks the staging segment. This prevents accidental use of the normal production database name, but it does not prove that a supplied staging URI points to an isolated cluster or has least-privilege permissions. The repository has no Render staging manifest or verified staging endpoints, and the existing backend CORS policy does not automatically allow Pages preview origins.
+Do not copy production credentials. Staging database isolation must include a separately provisioned cluster and a MongoDB account restricted to staging. Staging connections fail closed unless the URI host/database match their explicit expected values and the configured staging identity differs from the trusted production host and cluster identity. These settings must be obtained from the provider's infrastructure inventory; environment-variable labels alone do not independently prove account-level isolation. The repository has no Render staging manifest or verified staging endpoints, and the existing backend CORS policy does not automatically allow Pages preview origins.
 
 ## Full-source claim verification
 
