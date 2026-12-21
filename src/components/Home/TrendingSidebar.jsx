@@ -31,6 +31,10 @@ function TrendingSidebar({ news }) {
         </div>
       </section>
 
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
+        <img src="/masterclass-banner.png" alt="MasterClass courses in cooking, business, writing, music, art, acting, and sports" loading="lazy" decoding="async" className="w-full rounded-xl" />
+      </section>
+
       <section className="overflow-hidden rounded-2xl border border-indigo-100 bg-white p-2 shadow-sm">
         <img src="/ai-apply-banner.png" alt="AIApply career tools" className="w-full rounded-xl" />
       </section>
